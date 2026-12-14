@@ -1,5 +1,6 @@
+import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import fg from 'fast-glob';
 import * as stylis from 'stylis';
@@ -64,6 +65,11 @@ export class AbsPatchGenerator<T extends { images: string[] }> {
                 }
                 // ------ local ------
                 img = this.expandPathVariables(img);
+                // 文件夹，以文件系统为准。目录名也可能带 `.`，如 `~/my.image.folder`
+                const folder = this.toLocalFolder(img);
+                if (folder) {
+                    return this.normalizeImageUrls(this.getImagesFromFolders([folder]));
+                }
                 // 文件，模糊判断。`.xxx`
                 if (/\.[^\\/]+$/.test(img)) {
                     return this.normalizeImageUrls([img]);
@@ -99,6 +105,22 @@ export class AbsPatchGenerator<T extends { images: string[] }> {
                 return '';
             }
         });
+    }
+
+    /**
+     * 本地路径（绝对路径或 file 协议）是已存在的目录时，返回该目录的路径，否则返回 `undefined`
+     * @private
+     * @param {string} img
+     * @return {*}
+     * @memberof AbsPatchGenerator
+     */
+    private toLocalFolder(img: string): string | undefined {
+        try {
+            const localPath = /^file:\/\//i.test(img) ? fileURLToPath(img) : img;
+            return statSync(localPath).isDirectory() ? localPath : undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     /**
